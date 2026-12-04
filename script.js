@@ -1383,14 +1383,16 @@
         fx: { code: 'FX', label: 'Fire Extinguisher', shape: 'Extinguisher' },
         ex: { code: 'EX', label: 'Exit Sign', shape: 'Exit sign' },
         smd: { code: 'EMD', label: 'Emergency Detector Light', shape: 'Detector' }, // key stays 'smd' (saved data)
-        emt: { code: 'EMT', label: 'Emergency Train Light', shape: 'Twin lamp' }
+        emt: { code: 'EMT', label: 'Emergency Train Light', shape: 'Twin lamp' },
+        gw: { code: 'GW', label: 'Gateway', shape: 'Console with antennas' }
       };
-      const MARKER_TYPE_ORDER = ['fx', 'ex', 'smd', 'emt'];
+      const MARKER_TYPE_ORDER = ['fx', 'ex', 'smd', 'emt', 'gw'];
       const lastMarkerTypeKey = 'mquest-parkview-last-marker-type';
 
       // Older markers have no type yet: work it out from their "Device Type" text.
       const inferMarkerType = (text) => {
         const t = String(text || '').toLowerCase();
+        if (/gateway|\bgw\b/.test(t)) return 'gw';
         if (/extinguish|\bfx\b/.test(t)) return 'fx';
         if (/\bexit\b|\bex\b/.test(t)) return 'ex';
         if (/detector|smoke|\bsmd\b|\bemd\b/.test(t)) return 'smd';
@@ -1483,6 +1485,19 @@
               <path class="mk-arrow" d="M46.5 14.5 52.5 20 46.5 25.5M41 20H52"/>
               ${id ? markerCodeText('EX', 29.5, 14.5, 11, 16) + markerIdText(id, 29.5, 27.6, 22, 10)
                    : markerCodeText('EX', 29.5, 20.5, 13.5, 18)}`);
+          case 'gw': // gateway: console with two antennas joined at their tips
+            return svg('0 0 56 58', `
+              <path class="mk-antenna" d="M15 20 10 5M41 20 46 5"/>
+              <path class="mk-antenna mk-antenna-link" d="M10 5Q28 -.5 46 5"/>
+              <circle class="mk-fill mk-outline mk-tip" cx="10" cy="5" r="3.2"/>
+              <circle class="mk-fill mk-outline mk-tip" cx="46" cy="5" r="3.2"/>
+              <path class="mk-fill mk-outline" d="M22.5 48 28 57 33.5 48Z"/>
+              <rect class="mk-fill mk-outline" x="3" y="18" width="50" height="31" rx="8"/>
+              <rect class="mk-label" x="8" y="22.5" width="40" height="22" rx="4.5"/>
+              <circle class="mk-led" cx="9.5" cy="46.2" r="1.2"/>
+              <circle class="mk-led" cx="46.5" cy="46.2" r="1.2"/>
+              ${id ? markerCodeText('GW', 28, 28.6, 8.6, 13) + markerIdText(id, 28, 38.4, 33, 10)
+                   : markerCodeText('GW', 28, 33.8, 12, 17)}`);
           default: { // classic location pin
             const pinId = id ? (() => {
               const sizes = [17, 17, 15, 12.5, 10.5];
@@ -4538,6 +4553,20 @@ const renderMarkers = () => {
         }, 1000);
       };
 
+      // ---- Marker size (per browser) -----------------------------------------
+      const markerSizeKey = 'mquest-parkview-marker-size';
+      const getMarkerSize = () => {
+        try {
+          const value = localStorage.getItem(markerSizeKey);
+          return ['1', '1.3', '1.65'].includes(value) ? value : '1';
+        } catch (error) { return '1'; }
+      };
+      const setMarkerSize = (value) => {
+        document.body.style.setProperty('--marker-size', value);
+        try { localStorage.setItem(markerSizeKey, value); } catch (error) { /* ignore */ }
+      };
+      document.body.style.setProperty('--marker-size', getMarkerSize());
+
       // ---- Settings & Help --------------------------------------------------
       const renderSettingsPanel = () => {
         const isDark = document.body.dataset.theme === 'dark';
@@ -4566,6 +4595,15 @@ const renderMarkers = () => {
             }, authSession ? 'Sign out' : 'Sign in')),
           el('h3', { className: 'panel-subheading', text: 'Appearance' }),
           el('div', { className: 'segmented', role: 'group', 'aria-label': 'Theme' }, themeButton('light', 'Light'), themeButton('dark', 'Dark')),
+          el('h3', { className: 'panel-subheading', text: 'Marker size' }),
+          el('div', { className: 'segmented', role: 'group', 'aria-label': 'Marker size' },
+            ...[['1', 'Small'], ['1.3', 'Medium'], ['1.65', 'Large']].map(([value, label]) => el('button', {
+              type: 'button',
+              className: `segmented-option${getMarkerSize() === value ? ' active' : ''}`,
+              'aria-pressed': String(getMarkerSize() === value),
+              onclick: () => { setMarkerSize(value); renderSettingsPanel(); }
+            }, label))),
+          el('p', { className: 'panel-note', text: 'Markers keep the same size on screen when you zoom, so they always read like symbols on the floor plan.' }),
           el('h3', { className: 'panel-subheading', text: 'Keyboard shortcuts' }),
           el('ul', { className: 'shortcut-list' },
             shortcut(['/'], 'Find a device'),

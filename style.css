@@ -4167,3 +4167,57 @@ body[data-theme="dark"] .marker-editor-icon.has-type { border-color: #263350; ba
   .legend-chip .legend-code { display: none; }
   .legend-count { min-width: 17px; padding: 0 5px; font-size: 10px; }
 }
+
+/* =====================================================================
+   SMALLER MARKERS + GATEWAY
+   Markers keep a constant on-screen size at every zoom level (they are
+   scaled by 1/zoom) and are small, so they read like symbols on the
+   floor plan. Marker size can be changed in Settings (Small/Medium/Large).
+   ===================================================================== */
+.type-pin { --mk-w: 26; }
+.type-fx  { --mk-w: 28; }
+.type-smd { --mk-w: 30; }
+.type-emt { --mk-w: 32; }
+.type-ex  { --mk-w: 40; }
+.type-gw  { --pin-color: #0a8ea0; --pin-color-dark: #076a78; --mk-w: 34; --mk-ratio: 1.0357; }
+.map-marker { --pin-unit: calc(1px * var(--marker-size, 1)); }
+@media (max-width: 850px) { .map-marker { --pin-unit: calc(1px * var(--marker-size, 1)); } }
+@media (max-width: 480px) { .map-marker { --pin-unit: calc(1px * var(--marker-size, 1)); } }
+
+/* Small markers: crisper outlines and a lighter shadow */
+.map-marker { filter: drop-shadow(0 1.5px 1.5px rgb(8 20 40 / 30%)); }
+.map-marker::before { bottom: -2px; height: 4px; }
+.map-marker:hover { --pin-scale: 1.35; }
+.map-marker.is-active { --pin-scale: 1.45; }
+.map-marker.is-selected { --pin-scale: 1.4; }
+.mk-id { font-weight: 900; }
+
+/* Touch screens: a larger invisible tap area around each small marker */
+@media (pointer: coarse) {
+  .map-marker { padding: 0; }
+  .map-marker .map-marker-pin { top: 8px; right: 8px; bottom: 0; left: 8px; width: auto; height: auto; }
+  .map-marker { width: calc(var(--mk-w) * var(--pin-unit) + 16px); height: calc(var(--mk-w) * var(--mk-ratio) * var(--pin-unit) + 8px); }
+}
+
+/* Gateway parts */
+.mk-antenna { fill: none; stroke: var(--pin-color-dark); stroke-width: 2.6; stroke-linecap: round; }
+.mk-antenna-link { stroke-width: 2.2; }
+.mk-tip { stroke-width: 1.6; }
+.mk-led { fill: #7ef0c8; }
+.map-marker.type-gw.is-active .mk-led { fill: #b9ffe6; filter: drop-shadow(0 0 1.5px #7ef0c8); }
+.mk-swatch.type-gw .mk-svg { height: 24px; }
+.legend-chip.type-gw .mk-swatch .mk-svg { height: 20px; }
+.marker-type-option.type-gw .mk-swatch .mk-svg { height: 34px; }
+.marker-editor-icon.type-gw .mk-svg { height: 26px; }
+.device-badge.type-gw { border-radius: 10px; }
+
+/* Six marker types in the picker */
+.marker-type-options { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.marker-type-option { padding: 9px 3px 8px; }
+.marker-type-text small { font-size: 9px; }
+@media (max-width: 620px) {
+  .marker-type-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+}
+@media (max-width: 340px) {
+  .marker-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
