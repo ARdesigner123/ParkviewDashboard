@@ -1384,15 +1384,17 @@
         ex: { code: 'EX', label: 'Exit Sign', shape: 'Exit sign' },
         smd: { code: 'EMD', label: 'Emergency Detector Light', shape: 'Detector' }, // key stays 'smd' (saved data)
         emt: { code: 'EMT', label: 'Emergency Train Light', shape: 'Twin lamp' },
-        gw: { code: 'GW', label: 'Gateway', shape: 'Console with antennas' }
+        gw: { code: 'GW', label: 'Gateway', shape: 'Console with antennas' },
+        dr: { code: 'D', label: 'Door', shape: 'Door' }
       };
-      const MARKER_TYPE_ORDER = ['fx', 'ex', 'smd', 'emt', 'gw'];
+      const MARKER_TYPE_ORDER = ['fx', 'ex', 'smd', 'emt', 'gw', 'dr'];
       const lastMarkerTypeKey = 'mquest-parkview-last-marker-type';
 
       // Older markers have no type yet: work it out from their "Device Type" text.
       const inferMarkerType = (text) => {
         const t = String(text || '').toLowerCase();
         if (/gateway|\bgw\b/.test(t)) return 'gw';
+        if (/\bdoors?\b/.test(t)) return 'dr';
         if (/extinguish|\bfx\b/.test(t)) return 'fx';
         if (/\bexit\b|\bex\b/.test(t)) return 'ex';
         if (/detector|smoke|\bsmd\b|\bemd\b/.test(t)) return 'smd';
@@ -1498,6 +1500,16 @@
               <circle class="mk-led" cx="46.5" cy="46.2" r="1.2"/>
               ${id ? markerCodeText('GW', 28, 28.6, 8.6, 13) + markerIdText(id, 28, 38.4, 33, 10)
                    : markerCodeText('GW', 28, 33.8, 12, 17)}`);
+          case 'dr': // door: frame, door leaf with label, lower panel and knob
+            return svg('0 0 44 62', `
+              <path class="mk-fill mk-outline" d="M17 52 22 61 27 52Z"/>
+              <rect class="mk-frame-fill mk-outline" x="2" y="2" width="40" height="52" rx="4"/>
+              <rect class="mk-fill" x="6.5" y="6.5" width="31" height="47.5" rx="2"/>
+              <rect class="mk-label" x="10" y="10" width="24" height="28" rx="3"/>
+              <rect class="mk-door-panel" x="10.5" y="41.5" width="23" height="8" rx="1.5"/>
+              <circle class="mk-knob-door" cx="32.5" cy="45.5" r="2.1"/>
+              ${id ? markerCodeText('D', 22, 17.4, 11, 10) + markerIdText(id, 22, 29.6, 21, 10)
+                   : markerCodeText('D', 22, 24.5, 17, 12)}`);
           default: { // classic location pin
             const pinId = id ? (() => {
               const sizes = [17, 17, 15, 12.5, 10.5];

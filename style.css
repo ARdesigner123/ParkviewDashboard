@@ -4257,3 +4257,26 @@ body[data-theme="dark"] .upload-progress-copy strong { color: #e7edf7; }
 
 /* Centre with margins so the pop-in animation (which uses transform) can't shift it */
 .upload-progress { right: 0; left: 0; margin: 0 auto; transform: none; }
+
+/* =====================================================================
+   DOOR MARKER (D)
+   ===================================================================== */
+.type-dr { --pin-color: #9a6233; --pin-color-dark: #6b4220; --mk-w: 28; --mk-ratio: 1.409; }
+.mk-frame-fill { fill: var(--pin-color-dark); }
+.mk-door-panel { fill: none; stroke: #fff; stroke-width: 1.3; opacity: .6; }
+.mk-knob-door { fill: #ffd98a; stroke: #fff; stroke-width: .8; }
+.map-marker.type-dr.is-active .mk-knob-door { fill: #ffe9b8; filter: drop-shadow(0 0 1.5px #ffd98a); }
+.marker-type-option.type-dr .mk-swatch .mk-svg { height: 36px; }
+.legend-chip.type-dr .mk-swatch .mk-svg { height: 21px; }
+.marker-editor-icon.type-dr .mk-svg { height: 28px; }
+.device-badge.type-dr { border-radius: 8px 8px 4px 4px; }
+
+/* Type picker: as many buttons per row as fit, on every screen size */
+.marker-type-options { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)) !important; gap: 8px; }
+@media (max-width: 620px) {
+  .marker-type-options { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)) !important; gap: 6px; }
+}
+@media (max-width: 340px) {
+  .marker-type-options { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .marker-type-text small { display: none; }
+}
