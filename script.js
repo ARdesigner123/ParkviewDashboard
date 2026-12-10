@@ -2310,11 +2310,12 @@ const renderMarkers = () => {
         transaction.onabort = () => reject(transaction.error || new Error('Saving this image was cancelled.'));
       });
 
-      const addLayoutsToProject = async (project, files) => {
+      const addLayoutsToProject = async (project, files, onProgress = null) => {
         let storageFailureCount = 0;
         let cloudFailureCount = 0;
         let lastAddedIndex = project.layouts.length - 1;
-        for (const file of files) {
+        for (const [fileIndex, file] of files.entries()) {
+          if (onProgress) onProgress(fileIndex + 1, files.length, file.name);
           const prefix = project.id === defaultProjectId ? '' : `${project.id}--`;
           const id = `${prefix}upload-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
           const upload = { id, name: file.name, blob: file, createdAt: Date.now() };
@@ -2762,30 +2763,170 @@ const renderMarkers = () => {
         }
       };
 
+      // ---- PDF layouts: every page of a PDF becomes its own layout ------------
+      // pdf.js (Mozilla, Apache-2.0) is bundled in vendor/pdfjs and only loaded
+      // the first time someone picks a PDF.
+      let pdfJsPromise = null;
+      const loadPdfJs = () => {
+        if (pdfJsPromise) return pdfJsPromise;
+        pdfJsPromise = new Promise((resolve, reject) => {
+          if (window.pdfjsLib) {
+            resolve(window.pdfjsLib);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'vendor/pdfjs/pdf.min.js';
+          script.async = true;
+          script.onload = () => {
+            if (!window.pdfjsLib) {
+              reject(new Error('The PDF reader did not load.'));
+              return;
+            }
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js';
+            resolve(window.pdfjsLib);
+          };
+          script.onerror = () => reject(new Error('The PDF reader could not be loaded. Check your connection.'));
+          document.head.append(script);
+        }).catch((error) => {
+          pdfJsPromise = null; // allow another try
+          throw error;
+        });
+        return pdfJsPromise;
+      };
+
+      const isPdfFile = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      const isImageFile = (file) => file.type.startsWith('image/');
+
+      // Progress card shown while PDFs are converted and layouts are uploaded.
+      const uploadProgress = document.getElementById('uploadProgress');
+      const showUploadProgress = (title, detail, done, total) => {
+        uploadProgress.hidden = false;
+        document.getElementById('uploadProgressTitle').textContent = title;
+        document.getElementById('uploadProgressDetail').textContent = detail;
+        const percent = total ? Math.round((done / total) * 100) : 0;
+        const bar = document.getElementById('uploadProgressBar');
+        bar.style.width = `${percent}%`;
+        uploadProgress.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', String(percent));
+      };
+      const hideUploadProgress = () => { uploadProgress.hidden = true; };
+
+      // Turn each PDF page into a sharp image file (about 3000 px on the long side).
+      const renderPdfPages = async (file, onPage) => {
+        const pdfjs = await loadPdfJs();
+        let pdf;
+        try {
+          pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+        } catch (error) {
+          if (error && error.name === 'PasswordException') throw new Error('it is password-protected');
+          throw new Error('it is not a readable PDF');
+        }
+        try {
+          if (pdf.numPages > 40 && !window.confirm(`"${file.name}" has ${pdf.numPages} pages. Create ${pdf.numPages} layouts from it?`)) {
+            throw new Error('cancelled');
+          }
+          const baseName = file.name.replace(/\.pdf$/i, '').trim() || 'PDF layout';
+          const pages = [];
+          for (let number = 1; number <= pdf.numPages; number += 1) {
+            onPage(number, pdf.numPages);
+            const page = await pdf.getPage(number);
+            const natural = page.getViewport({ scale: 1 });
+            let scale = 3000 / Math.max(natural.width, natural.height);
+            const maxPixels = 14000000; // stays within phone canvas limits
+            if (natural.width * natural.height * scale * scale > maxPixels) {
+              scale = Math.sqrt(maxPixels / (natural.width * natural.height));
+            }
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            const context = canvas.getContext('2d', { alpha: false });
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: context, viewport }).promise;
+            const blob = await new Promise((resolve, reject) => canvas.toBlob(
+              (result) => (result ? resolve(result) : reject(new Error(`page ${number} could not be converted`))),
+              'image/jpeg',
+              0.9
+            ));
+            canvas.width = 0;
+            canvas.height = 0;
+            page.cleanup();
+            const name = pdf.numPages > 1 ? `${baseName} – Page ${number}` : baseName;
+            pages.push(new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() }));
+          }
+          return pages;
+        } finally {
+          pdf.destroy();
+        }
+      };
+
+      // Images pass straight through; each PDF page becomes one image.
+      const prepareLayoutFiles = async (files) => {
+        const images = [];
+        const failures = [];
+        let rejected = 0;
+        let pdfPages = 0;
+        for (const file of files) {
+          if (isImageFile(file)) {
+            images.push(file);
+          } else if (isPdfFile(file)) {
+            try {
+              showUploadProgress(`Reading ${file.name}`, 'Opening PDF…', 0, 1);
+              const pages = await renderPdfPages(file, (number, total) =>
+                showUploadProgress(`Reading ${file.name}`, `Converting page ${number} of ${total}`, number - 1, total));
+              images.push(...pages);
+              pdfPages += pages.length;
+            } catch (error) {
+              if (error.message !== 'cancelled') failures.push(`${file.name} (${error.message})`);
+            }
+          } else {
+            rejected += 1;
+          }
+        }
+        return { images, failures, rejected, pdfPages };
+      };
+
+      const uploadProgressFor = (total) => (number, count, name) =>
+        showUploadProgress('Adding layouts', `Saving ${number} of ${count}: ${name}`, number - 1, total);
+
       fileInput.addEventListener('change', async (event) => {
         const files = Array.from(event.target.files || []);
-        const imageFiles = files.filter((file) => file.type.startsWith('image/'));
-        const rejectedCount = files.length - imageFiles.length;
-        if (files.length === 0) return;
-        const { lastAddedIndex, storageFailureCount, cloudFailureCount } =
-          await addLayoutsToProject(activeProject, imageFiles);
-        if (imageFiles.length) selectLayout(lastAddedIndex);
-        if (storageFailureCount) {
-          announce(`${imageFiles.length} ${imageFiles.length === 1 ? 'layout was' : 'layouts were'} added for this session; ${storageFailureCount} could not be saved.`, true);
-        } else if (cloudFailureCount) {
-          announce(`${imageFiles.length} ${imageFiles.length === 1 ? 'layout was' : 'layouts were'} added on this device, but ${cloudFailureCount} could not sync to other devices.`, true);
-        } else if (imageFiles.length && rejectedCount) {
-          announce(`${imageFiles.length} ${imageFiles.length === 1 ? 'layout' : 'layouts'} added; ${rejectedCount} non-image ${rejectedCount === 1 ? 'file was' : 'files were'} skipped.`, true);
-        } else if (imageFiles.length) {
-          announce(`${imageFiles.length} ${imageFiles.length === 1 ? 'layout' : 'layouts'} added.`);
-        }
-        if (imageFiles.length && !cloudFailureCount) {
-          logActivity('layout.add', `Added ${imageFiles.length === 1 ? `layout "${imageFiles[0].name}"` : `${imageFiles.length} layouts`}`,
-            { layout: imageFiles.length === 1 ? layouts[lastAddedIndex] : null });
-        } else if (rejectedCount) {
-          announce('Only image files can be added.', true);
-        }
         fileInput.value = '';
+        if (!files.length) return;
+        if (!requireWorkspaceEditor()) return;
+        const { images, failures, rejected, pdfPages } = await prepareLayoutFiles(files);
+        if (!images.length) {
+          hideUploadProgress();
+          announce(failures.length
+            ? `Could not add ${failures.join(', ')}.`
+            : 'Choose image files (JPG, PNG) or PDF files.', true);
+          return;
+        }
+        const { lastAddedIndex, storageFailureCount, cloudFailureCount } =
+          await addLayoutsToProject(activeProject, images, uploadProgressFor(images.length));
+        hideUploadProgress();
+        const firstNewIndex = lastAddedIndex - images.length + 1;
+        selectLayout(Math.max(0, firstNewIndex));
+        const added = `${images.length} ${images.length === 1 ? 'layout' : 'layouts'}`;
+        const fromPdf = pdfPages ? ` (${pdfPages} from PDF ${pdfPages === 1 ? 'page' : 'pages'})` : '';
+        const notes = [];
+        if (failures.length) notes.push(`could not read ${failures.join(', ')}`);
+        if (rejected) notes.push(`${rejected} unsupported ${rejected === 1 ? 'file was' : 'files were'} skipped`);
+        if (storageFailureCount) {
+          announce(`${added} added for this session; ${storageFailureCount} could not be saved.`, true);
+        } else if (cloudFailureCount) {
+          announce(`${added} added on this device, but ${cloudFailureCount} could not sync to other devices.`, true);
+        } else if (notes.length) {
+          announce(`${added} added${fromPdf}; ${notes.join('; ')}.`, true);
+        } else {
+          announce(`${added} added${fromPdf}.`);
+        }
+        if (!cloudFailureCount) {
+          logActivity('layout.add', images.length === 1
+            ? `Added layout "${images[0].name}"`
+            : `Added ${images.length} layouts${pdfPages ? ` from ${files.filter(isPdfFile).map((file) => `"${file.name}"`).join(', ')}` : ''}`,
+          { layout: images.length === 1 ? layouts[lastAddedIndex] : null });
+        }
       });
 
 
@@ -2807,13 +2948,20 @@ const renderMarkers = () => {
       projectCreateForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const name = projectNameInput.value.trim();
-        const files = Array.from(projectLayoutsInput.files || []).filter((file) => file.type.startsWith('image/'));
-        if (!name || !files.length) {
-          announce('Enter a project name and choose at least one image layout.', true);
+        const pickedFiles = Array.from(projectLayoutsInput.files || []).filter((file) => isImageFile(file) || isPdfFile(file));
+        if (!name || !pickedFiles.length) {
+          announce('Enter a project name and choose at least one layout image or PDF.', true);
           return;
         }
         const createButton = document.getElementById('projectCreateSave');
         createButton.disabled = true;
+        const { images: files, failures } = await prepareLayoutFiles(pickedFiles);
+        if (!files.length) {
+          hideUploadProgress();
+          createButton.disabled = false;
+          announce(`Could not create the project: could not read ${failures.join(', ')}.`, true);
+          return;
+        }
         const project = {
           id: `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           name,
@@ -2831,11 +2979,12 @@ const renderMarkers = () => {
           console.error('Unable to sync new project:', error);
           projectSavedToCloud = false;
         }
-        const result = await addLayoutsToProject(project, files);
         projectCreateDialog.hidden = true;
+        const result = await addLayoutsToProject(project, files, uploadProgressFor(files.length));
+        hideUploadProgress();
         activeProject = project;
         layouts = project.layouts;
-        selectedIndex = result.lastAddedIndex;
+        selectedIndex = 0;
         try {
           localStorage.setItem(activeProjectStorageKey, project.id);
         } catch (error) {

@@ -4221,3 +4221,39 @@ body[data-theme="dark"] .marker-editor-icon.has-type { border-color: #263350; ba
 @media (max-width: 340px) {
   .marker-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- Upload progress (PDF pages / layouts) ---------- */
+.upload-progress {
+  position: fixed;
+  z-index: 90;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  width: min(420px, calc(100vw - 24px));
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid rgb(11 18 32 / 8%);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  transform: translateX(-50%);
+  animation: dialogPop .35s var(--ease-spring) both;
+}
+.upload-progress[hidden] { display: none; }
+.upload-progress-icon { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; border-radius: 12px; color: #fff; background: linear-gradient(135deg, var(--blue-bright), var(--blue-dark)); }
+.upload-progress-icon svg { width: 20px; height: 20px; }
+.upload-progress-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.upload-progress-copy strong { overflow: hidden; color: var(--navy); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.upload-progress-copy span:not(.upload-progress-track span) { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.upload-progress-track { position: relative; height: 6px; margin-top: 4px; overflow: hidden; border-radius: 99px; background: var(--blue-soft); }
+.upload-progress-track span { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--blue-bright), var(--blue-dark)); transition: width .3s ease; }
+.upload-progress-track span::after { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 45%), transparent); content: ""; animation: progressShine 1.2s linear infinite; }
+@keyframes progressShine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.project-files-hint { margin: -12px 0 18px !important; color: var(--muted); font-size: 11px !important; }
+body[data-theme="dark"] .upload-progress { border-color: #263350; background: #121a29; }
+body[data-theme="dark"] .upload-progress-copy strong { color: #e7edf7; }
+@media (max-width: 620px) { .upload-progress { bottom: 12px; } }
+
+/* Centre with margins so the pop-in animation (which uses transform) can't shift it */
+.upload-progress { right: 0; left: 0; margin: 0 auto; transform: none; }
